@@ -1,20 +1,10 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useForm } from '@tanstack/react-form'
 import { api } from '../services/api'
 
 const UserForm = () => {
   const queryClient = useQueryClient()
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    phone: '',
-    status: 'active',
-    role: 'user'
-  })
-  const [errors, setErrors] = useState({})
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' })
-  const [isSubmitting, setIsSubmitting] = useState(false)
 
   // Get userId and detect edit mode directly from URL without useEffect
   const pathParts = window.location.pathname.split('/')
@@ -28,93 +18,86 @@ const UserForm = () => {
     enabled: isEditMode && !!userId,
   })
 
+  // TanStack Form implementation
+  const form = useForm({
+    defaultValues: {
+      first_name: '',
+      last_name: '',
+      email: '',
+      phone: '',
+      status: 'active',
+      role: 'user'
+    },
+    onSubmit: async ({ value }) => {
+      console.log('Form submitted with values:', value)
+      
+      try {
+        if (isEditMode) {
+          // Update existing user
+          await api.updateUser(userId, value)
+          showSnackbar('User updated successfully!', 'success')
+        } else {
+          // Create new user
+          await api.createUser(value)
+          showSnackbar('User created successfully!', 'success')
+        }
+        
+        // Invalidate queries to refresh data
+        queryClient.invalidateQueries({ queryKey: ['users'] })
+        
+        // Navigate back after a short delay
+        setTimeout(() => {
+          window.location.href = '/'
+        }, 1500)
+      } catch (error) {
+        showSnackbar(`Error ${isEditMode ? 'updating' : 'creating'} user: ${error.message}`, 'error')
+      }
+    },
+    validators: {
+      first_name: (value) => {
+        if (!value || value.length < 2) {
+          return 'First name must be at least 2 characters'
+        }
+        return undefined
+      },
+      last_name: (value) => {
+        if (!value || value.length < 2) {
+          return 'Last name must be at least 2 characters'
+        }
+        return undefined
+      },
+      email: (value) => {
+        if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+          return 'Please enter a valid email address'
+        }
+        return undefined
+      },
+      phone: (value) => {
+        if (!value || value.length < 10) {
+          return 'Phone number must be at least 10 digits'
+        }
+        return undefined
+      }
+    }
+  })
+
   // Populate form with existing user data
   useEffect(() => {
     if (existingUser?.data && isEditMode) {
-      setFormData({
-        first_name: existingUser.data.first_name || '',
-        last_name: existingUser.data.last_name || '',
-        email: existingUser.data.email || '',
-        phone: existingUser.data.phone || '',
-        status: existingUser.data.status || 'active',
-        role: existingUser.data.role || 'user'
-      })
+      form.setFieldValue('first_name', existingUser.data.first_name || '')
+      form.setFieldValue('last_name', existingUser.data.last_name || '')
+      form.setFieldValue('email', existingUser.data.email || '')
+      form.setFieldValue('phone', existingUser.data.phone || '')
+      form.setFieldValue('status', existingUser.data.status || 'active')
+      form.setFieldValue('role', existingUser.data.role || 'user')
     }
-  }, [existingUser, isEditMode])
+  }, [existingUser, isEditMode, form])
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }))
-    // Clear error when user starts typing
-    if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }))
-    }
-  }
+  // Snackbar state management
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' })
 
-  const validateForm = () => {
-    const newErrors = {}
-    
-    if (!formData.first_name || formData.first_name.length < 2) {
-      newErrors.first_name = 'First name must be at least 2 characters'
-    }
-    if (!formData.last_name || formData.last_name.length < 2) {
-      newErrors.last_name = 'Last name must be at least 2 characters'
-    }
-    if (!formData.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = 'Please enter a valid email address'
-    }
-    if (!formData.phone || formData.phone.length < 10) {
-      newErrors.phone = 'Phone number must be at least 10 digits'
-    }
-
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    
-    if (!validateForm()) {
-      return
-    }
-
-    setIsSubmitting(true)
-    console.log('Form submitted with values:', formData)
-
-    try {
-      if (isEditMode) {
-        // Update existing user
-        await api.updateUser(userId, formData)
-        setSnackbar({ open: true, message: 'User updated successfully!', severity: 'success' })
-      } else {
-        // Create new user
-        await api.createUser(formData)
-        setSnackbar({ open: true, message: 'User created successfully!', severity: 'success' })
-      }
-      
-      // Invalidate queries to refresh data
-      queryClient.invalidateQueries({ queryKey: ['users'] })
-      
-      // Navigate back after a short delay
-      setTimeout(() => {
-        window.location.href = '/'
-      }, 1500)
-    } catch (error) {
-      setSnackbar({ 
-        open: true, 
-        message: `Error ${isEditMode ? 'updating' : 'creating'} user: ${error.message}`, 
-        severity: 'error' 
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
+  const showSnackbar = (message, severity) => {
+    setSnackbar({ open: true, message, severity })
   }
 
   // Show loading while fetching user data in edit mode
@@ -137,120 +120,206 @@ const UserForm = () => {
       </div>
 
       <div className="bg-white rounded-lg shadow p-5">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">First Name</label>
-              <input
-                name="first_name"
-                type="text"
-                value={formData.first_name}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.first_name ? 'border-red-500' : 'border-gray-300'}`}
-                placeholder="Enter first name"
-              />
-              {errors.first_name && (
-                <span className="text-xs text-red-600 mt-1">{errors.first_name}</span>
-              )}
+        <form.Provider>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              form.handleSubmit()
+            }}
+            className="space-y-6"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* First Name Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">First Name</label>
+                <form.Field
+                  name="first_name"
+                  children={(field) => (
+                    <>
+                      <input
+                        name={field.name}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter first name"
+                      />
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Last Name Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">Last Name</label>
+                <form.Field
+                  name="last_name"
+                  children={(field) => (
+                    <>
+                      <input
+                        name={field.name}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter last name"
+                      />
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Email Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">Email</label>
+                <form.Field
+                  name="email"
+                  children={(field) => (
+                    <>
+                      <input
+                        name={field.name}
+                        type="email"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter email address"
+                      />
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Phone Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">Phone</label>
+                <form.Field
+                  name="phone"
+                  children={(field) => (
+                    <>
+                      <input
+                        name={field.name}
+                        type="text"
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                        placeholder="Enter phone number"
+                      />
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Status Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">Status</label>
+                <form.Field
+                  name="status"
+                  children={(field) => (
+                    <>
+                      <select
+                        name={field.name}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="pending">Pending</option>
+                      </select>
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Role Field */}
+              <div className="flex flex-col">
+                <label className="text-sm font-medium mb-1">Role</label>
+                <form.Field
+                  name="role"
+                  children={(field) => (
+                    <>
+                      <select
+                        name={field.name}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${
+                          field.state.meta.errors ? 'border-red-500' : 'border-gray-300'
+                        }`}
+                      >
+                        <option value="user">User</option>
+                        <option value="admin">Admin</option>
+                        <option value="moderator">Moderator</option>
+                      </select>
+                      {field.state.meta.errors && (
+                        <span className="text-xs text-red-600 mt-1">
+                          {field.state.meta.errors.join(', ')}
+                        </span>
+                      )}
+                    </>
+                  )}
+                />
+              </div>
             </div>
 
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">Last Name</label>
-              <input
-                name="last_name"
-                type="text"
-                value={formData.last_name}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.last_name ? 'border-red-500' : 'border-gray-300'}`}
-                placeholder="Enter last name"
-              />
-              {errors.last_name && (
-                <span className="text-xs text-red-600 mt-1">{errors.last_name}</span>
-              )}
-            </div>
-
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">Email</label>
-              <input
-                name="email"
-                type="email"
-                value={formData.email}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.email ? 'border-red-500' : 'border-gray-300'}`}
-                placeholder="Enter email address"
-              />
-              {errors.email && (
-                <span className="text-xs text-red-600 mt-1">{errors.email}</span>
-              )}
-            </div>
-
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">Phone</label>
-              <input
-                name="phone"
-                type="text"
-                value={formData.phone}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.phone ? 'border-red-500' : 'border-gray-300'}`}
-                placeholder="Enter phone number"
-              />
-              {errors.phone && (
-                <span className="text-xs text-red-600 mt-1">{errors.phone}</span>
-              )}
-            </div>
-
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">Status</label>
-              <select
-                name="status"
-                value={formData.status}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.status ? 'border-red-500' : 'border-gray-300'}`}
+            <div className="flex justify-end space-x-3">
+              <button
+                type="button"
+                onClick={() => window.location.href = '/'}
+                className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300"
               >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="pending">Pending</option>
-              </select>
-              {errors.status && (
-                <span className="text-xs text-red-600 mt-1">{errors.status}</span>
-              )}
-            </div>
-
-            <div className="flex flex-col">
-              <label className="text-sm font-medium mb-1">Role</label>
-              <select
-                name="role"
-                value={formData.role}
-                onChange={handleInputChange}
-                className={`h-10 rounded border px-3 outline-none focus:ring-2 focus:ring-blue-500 ${errors.role ? 'border-red-500' : 'border-gray-300'}`}
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                disabled={form.state.isSubmitting}
               >
-                <option value="user">User</option>
-                <option value="admin">Admin</option>
-                <option value="moderator">Moderator</option>
-              </select>
-              {errors.role && (
-                <span className="text-xs text-red-600 mt-1">{errors.role}</span>
-              )}
+                {form.state.isSubmitting 
+                  ? (isEditMode ? 'Updating...' : 'Creating...') 
+                  : (isEditMode ? 'Update User' : 'Create User')
+                }
+              </button>
             </div>
-          </div>
-
-          <div className="flex justify-end space-x-3">
-            <button
-              type="button"
-              onClick={() => window.location.href = '/'}
-              className="px-4 py-2 text-gray-700 bg-gray-200 rounded hover:bg-gray-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? 'Update User' : 'Create User')}
-            </button>
-          </div>
-        </form>
+          </form>
+        </form.Provider>
       </div>
 
       {/* Snackbar notification */}
