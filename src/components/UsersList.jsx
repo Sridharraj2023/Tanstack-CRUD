@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -184,6 +184,7 @@ const UsersList = () => {
     onGlobalFilterChange: setGlobalFilter,
     onPaginationChange: (updater) => {
       const next = typeof updater === 'function' ? updater({ pageIndex: page, pageSize: rowsPerPage }) : updater
+      console.log('Pagination change:', { current: { page, rowsPerPage }, next })
       setPage(next.pageIndex)
       setRowsPerPage(next.pageSize)
     },
@@ -210,6 +211,27 @@ const UsersList = () => {
       },
     },
   })
+
+  // Debug pagination state
+  console.log('Pagination debug:', {
+    currentPage: page,
+    rowsPerPage,
+    totalRows: table.getPrePaginationRowModel().rows.length,
+    totalPages: table.getPageCount(),
+    canPrevious: table.getCanPreviousPage(),
+    canNext: table.getCanNextPage(),
+    currentPageIndex: table.getState().pagination.pageIndex
+  })
+
+  // Sync table pagination state with local state
+  useEffect(() => {
+    if (table.getState().pagination.pageIndex !== page) {
+      table.setPageIndex(page)
+    }
+    if (table.getState().pagination.pageSize !== rowsPerPage) {
+      table.setPageSize(rowsPerPage)
+    }
+  }, [page, rowsPerPage, table])
 
   // Delete mutation
   const deleteMutation = useMutation({
@@ -329,6 +351,35 @@ const UsersList = () => {
             onChange={(e) => setGlobalFilter(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           />
+        </div>
+      </div>
+
+      {/* Pagination Test Button */}
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+        <div className="flex items-center justify-between">
+          <div className="text-sm text-blue-800">
+            <strong>Pagination Test:</strong> Current page: {page + 1}, Rows per page: {rowsPerPage}
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                console.log('Test: Setting page to 0')
+                setPage(0)
+              }}
+              className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+            >
+              Go to Page 1
+            </button>
+            <button
+              onClick={() => {
+                console.log('Test: Setting page to 1')
+                setPage(1)
+              }}
+              className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+            >
+              Go to Page 2
+            </button>
+          </div>
         </div>
       </div>
 
@@ -491,11 +542,11 @@ const UsersList = () => {
                 Page <span className="font-medium">{table.getState().pagination.pageIndex + 1}</span> of{' '}
                 <span className="font-medium">{table.getPageCount()}</span>
               </span>
-              <span className="text-sm text-gray-500">
+              <span className="text-sm text-gray-500 ml-2">
                 ({table.getFilteredRowModel().rows.length} of {table.getPrePaginationRowModel().rows.length} results)
               </span>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-6">
               {/* Rows per page selector */}
               <div className="flex items-center gap-2">
                 <span className="text-sm text-gray-700">Show:</span>
@@ -515,20 +566,145 @@ const UsersList = () => {
               </div>
               
               {/* Pagination navigation */}
-              <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+              <nav className="flex items-center space-x-2" aria-label="Pagination">
                 <button
-                  onClick={() => table.previousPage()}
+                  onClick={() => {
+                    console.log('Previous button clicked, current page:', page)
+                    table.previousPage()
+                  }}
                   disabled={!table.getCanPreviousPage()}
-                  className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="relative inline-flex items-center px-3 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-md"
                 >
-                  Previous
+                  <span className="sr-only">Previous</span>
+                  <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fillRule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
                 </button>
+                
+                {/* Page numbers */}
+                <div className="flex items-center space-x-1">
+                  {(() => {
+                    const currentPage = table.getState().pagination.pageIndex + 1
+                    const totalPages = table.getPageCount()
+                    const pages = []
+                    
+                    // Always show first page
+                    if (totalPages > 0) {
+                      pages.push(
+                        <button
+                          key={1}
+                          onClick={() => {
+                            console.log('Page 1 clicked')
+                            table.setPageIndex(0)
+                          }}
+                          className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                            currentPage === 1
+                              ? 'z-10 bg-blue-600 text-white'
+                              : 'bg-white text-gray-500 hover:bg-gray-50 border border-gray-300'
+                          }`}
+                        >
+                          1
+                        </button>
+                      )
+                    }
+                    
+                    // Show ellipsis and middle pages
+                    if (totalPages > 3) {
+                      if (currentPage > 3) {
+                        pages.push(
+                          <span key="ellipsis1" className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700">
+                            ...
+                          </span>
+                        )
+                      }
+                      
+                      // Show current page and neighbors
+                      for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
+                        if (i !== 1 && i !== totalPages) {
+                          pages.push(
+                            <button
+                              key={i}
+                              onClick={() => {
+                                console.log(`Page ${i} clicked`)
+                                table.setPageIndex(i - 1)
+                              }}
+                              className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                                currentPage === i
+                                  ? 'z-10 bg-blue-600 text-white'
+                                  : 'bg-white text-gray-500 hover:bg-gray-50 border border-gray-300'
+                              }`}
+                            >
+                              {i}
+                            </button>
+                          )
+                        }
+                      }
+                      
+                      if (currentPage < totalPages - 2) {
+                        pages.push(
+                          <span key="ellipsis2" className="relative inline-flex items-center px-3 py-2 text-sm font-medium text-gray-700">
+                            ...
+                          </span>
+                        )
+                      }
+                    } else {
+                      // Show all pages if total is 3 or less
+                      for (let i = 2; i <= totalPages; i++) {
+                        pages.push(
+                          <button
+                            key={i}
+                            onClick={() => {
+                              console.log(`Page ${i} clicked`)
+                              table.setPageIndex(i - 1)
+                            }}
+                            className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                              currentPage === i
+                                ? 'z-10 bg-blue-600 text-white'
+                                : 'bg-white text-gray-500 hover:bg-gray-50 border border-gray-300'
+                            }`}
+                          >
+                            {i}
+                          </button>
+                        )
+                      }
+                    }
+                    
+                    // Always show last page if there are more than 1 page
+                    if (totalPages > 1) {
+                      pages.push(
+                        <button
+                          key={totalPages}
+                          onClick={() => {
+                            console.log(`Last page ${totalPages} clicked`)
+                            table.setPageIndex(totalPages - 1)
+                          }}
+                          className={`relative inline-flex items-center px-3 py-2 text-sm font-medium rounded-md ${
+                            currentPage === totalPages
+                              ? 'z-10 bg-blue-600 text-white'
+                              : 'bg-white text-gray-500 hover:bg-gray-50 border border-gray-300'
+                          }`}
+                        >
+                          {totalPages}
+                        </button>
+                      )
+                    }
+                    
+                    return pages
+                  })()}
+                </div>
+                
                 <button
-                  onClick={() => table.nextPage()}
+                  onClick={() => {
+                    console.log('Next button clicked, current page:', page)
+                    table.nextPage()
+                  }}
                   disabled={!table.getCanNextPage()}
-                  className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="relative inline-flex items-center px-3 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-md"
                 >
-                  Next
+                  <span className="sr-only">Next</span>
+                  <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
+                  </svg>
                 </button>
               </nav>
             </div>
