@@ -19,7 +19,7 @@ const enhanceMockData = (data) => {
   return data.map((user, index) => ({
     ...user,
     status: statuses[index % statuses.length],
-    role: roles[index % roles.length],
+    role: roles[index % statuses.length],
     created_at: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000).toISOString(),
     updated_at: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
   }))
@@ -32,11 +32,14 @@ console.log('Enhanced users array initialized with length:', users.length)
 console.log('Sample enhanced user:', users[0])
 
 export const api = {
-  // Get all users
+  // Get all users - simplified for TanStack Query
   async getUsers() {
     console.log('getUsers called, users array length:', users.length)
     await delay(500) // Simulate network delay
-    const result = { data: users, total: users.length }
+    const result = { 
+      data: users, 
+      total: users.length
+    }
     console.log('getUsers returning:', result)
     return result
   },
@@ -100,83 +103,6 @@ export const api = {
     const deletedUser = users.splice(index, 1)[0]
     console.log('User deleted:', deletedUser)
     return { data: deletedUser }
-  },
-
-  // Search users with enhanced filtering
-  async searchUsers(query) {
-    console.log('searchUsers called with query:', query)
-    await delay(300)
-    const filtered = users.filter(user => 
-      user.first_name.toLowerCase().includes(query.toLowerCase()) ||
-      user.last_name.toLowerCase().includes(query.toLowerCase()) ||
-      user.email.toLowerCase().includes(query.toLowerCase()) ||
-      user.phone.includes(query) ||
-      user.status.toLowerCase().includes(query.toLowerCase()) ||
-      user.role.toLowerCase().includes(query.toLowerCase())
-    )
-    const result = { data: filtered, total: filtered.length }
-    console.log('searchUsers returning:', result)
-    return result
-  },
-
-  // Get users with advanced filtering
-  async getUsersWithFilters(filters) {
-    console.log('getUsersWithFilters called with filters:', filters)
-    await delay(300)
-    
-    let filtered = [...users]
-    
-    // Apply status filter
-    if (filters.status && filters.status !== 'all') {
-      filtered = filtered.filter(user => user.status === filters.status)
-    }
-    
-    // Apply role filter
-    if (filters.role && filters.role !== 'all') {
-      filtered = filtered.filter(user => user.role === filters.role)
-    }
-    
-    // Apply date range filter
-    if (filters.dateRange && filters.dateRange !== 'all') {
-      const now = new Date()
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-      
-      filtered = filtered.filter(user => {
-        const userDate = new Date(user.created_at)
-        switch (filters.dateRange) {
-          case 'today':
-            return userDate >= today
-          case 'week':
-            const weekAgo = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)
-            return userDate >= weekAgo
-          case 'month':
-            const monthAgo = new Date(today.getFullYear(), today.getMonth() - 1, today.getDate())
-            return userDate >= monthAgo
-          case 'year':
-            const yearAgo = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate())
-            return userDate >= yearAgo
-          default:
-            return true
-        }
-      })
-    }
-    
-    // Apply search filter
-    if (filters.search) {
-      const searchLower = filters.search.toLowerCase()
-      filtered = filtered.filter(user => 
-        user.first_name.toLowerCase().includes(searchLower) ||
-        user.last_name.toLowerCase().includes(searchLower) ||
-        user.email.toLowerCase().includes(searchLower) ||
-        user.phone.includes(filters.search) ||
-        user.status.toLowerCase().includes(searchLower) ||
-        user.role.toLowerCase().includes(searchLower)
-      )
-    }
-    
-    const result = { data: filtered, total: filtered.length }
-    console.log('getUsersWithFilters returning:', result)
-    return result
   }
 }
 
